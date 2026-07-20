@@ -1,0 +1,113 @@
+```{r setup}
+#libraries
+library(tidyverse)
+library(lubridate)
+library(tidymodels)
+#import data
+bike <- read_csv("bike_cleaned-3.csv")
+```
+
+```{r}
+#Inspect the data
+summary(bike)
+
+str(bike)
+```
+```{r}
+#Prepare the data
+bike <- bike %>%
+  mutate(dteday = mdy(dteday))
+
+bike <- bike %>%
+  mutate_if(is.character, as_factor)
+
+bike <- bike %>%
+  mutate(hr = as_factor(hr))
+
+str(bike)
+```
+*Question 1*
+```{r}
+bike_numeric <- bike %>%
+  dplyr::select(-registered, -casual, -instant)
+
+cor(
+  bike_numeric %>%
+    dplyr::select(where(is.numeric))
+)
+```
+*Question 2*
+```{r}
+ggplot(bike, aes(x = season, y = count)) +
+  geom_boxplot()
+```
+*Question 3*
+```{r}
+hr_model <- linear_reg() %>%
+  set_engine("lm")
+
+hr_formula <- count ~ hr
+
+hr_fit <- hr_model %>%
+  fit(hr_formula, data = bike)
+
+tidy(hr_fit)
+```
+```{r}
+is.factor(bike$hr)
+```
+```{r}
+bike <- bike %>%
+  mutate(hr = factor(hr))
+
+is.factor(bike$hr)
+```
+*Question 4*
+```{r}
+hr_model <- linear_reg() %>%
+  set_engine("lm")
+
+hr_fit <- hr_model %>%
+  fit(count ~ hr, data = bike)
+
+tidy(hr_fit)
+```
+*Question 5*
+```{r}
+tidy(hr_fit) %>%
+  arrange(desc(estimate))
+```
+*Question 6*
+```{r}
+ggplot(bike, aes(x = temp, y = count)) +
+  geom_point(alpha = 0.3)
+```
+*Question 7*
+```{r}
+hr_temp_model <- linear_reg() %>%
+  set_engine("lm")
+
+hr_temp_fit <- hr_temp_model %>%
+  fit(count ~ hr + temp, data = bike)
+
+tidy(hr_temp_fit)
+```
+*Question 8*
+```{r}
+glance(hr_temp_fit)
+```
+*Question 9*
+```{r}
+temp_model <- linear_reg() %>%
+  set_engine("lm")
+
+temp_fit <- temp_model %>%
+  fit(count ~ temp + atemp, data = bike)
+
+glance(temp_fit)
+```
+*Question 10*
+```{r}
+tidy(temp_fit)
+```
+

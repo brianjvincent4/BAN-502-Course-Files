@@ -1,0 +1,215 @@
+```{r}
+install.packages(c(
+  "caret",
+  "rpart",
+  "rpart.plot",
+  "rattle",
+  "RColorBrewer"
+))
+```
+```{r setup, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(tidymodels)
+library(caret)
+library(rpart)
+library(rpart.plot)
+library(rattle)
+library(RColorBrewer)
+```
+```{r}
+heart <- read_csv("heart_disease-1.csv")
+```
+```{r}
+heart <- heart %>%
+  mutate(
+    Sex = factor(Sex),
+    ChestPainType = factor(ChestPainType),
+    RestingECG = factor(RestingECG),
+    ExerciseAngina = factor(ExerciseAngina),
+    ST_Slope = factor(ST_Slope),
+    HeartDisease = factor(
+      HeartDisease,
+      levels = c(0, 1),
+      labels = c("No", "Yes")
+    )
+  )
+```
+```{r}
+table(heart$HeartDisease, useNA = "ifany")
+```
+
+```{r}
+set.seed(12345)
+
+heart_split <- initial_split(
+  heart,
+  prop = 0.70,
+  strata = HeartDisease
+)
+
+heart_train <- training(heart_split)
+heart_test <- testing(heart_split)
+
+nrow(heart_train)
+```
+```{r}
+library(rpart)
+library(rpart.plot)
+
+heart_tree <- rpart(
+  HeartDisease ~ .,
+  data = heart_train,
+  method = "class"
+)
+
+rpart.plot(heart_tree)
+```
+```{r}
+cp_table <- heart_tree$cptable
+
+optimal_cp <- cp_table[
+  which.min(cp_table[, "xerror"]),
+  "CP"
+]
+
+optimal_cp
+```
+```{r}
+cp_table <- heart_tree$cptable
+
+cp_table
+```
+
+```{r}
+set.seed(123)
+
+heart_folds <- vfold_cv(
+  heart_train,
+  v = 5,
+  strata = HeartDisease
+)
+```
+```{r}
+tree_spec <- decision_tree(
+  cost_complexity = tune()
+) %>%
+  set_engine("rpart") %>%
+  set_mode("classification")
+```
+```{r}
+tree_recipe <- recipe(
+  HeartDisease ~ .,
+  data = heart_train
+)
+```
+```{r}
+tree_workflow <- workflow() %>%
+  add_recipe(tree_recipe) %>%
+  add_model(tree_spec)
+```
+```{r}
+tree_grid <- grid_regular(
+  cost_complexity(),
+  levels = 25
+)
+```
+```{r}
+tree_tune <- tune_grid(
+  tree_workflow,
+  resamples = heart_folds,
+  grid = tree_grid,
+  metrics = metric_set(accuracy, roc_auc)
+)
+```
+```{r}
+collect_metrics(tree_tune)
+```
+```{r}
+collect_metrics(tree_tune) %>%
+  ggplot(aes(x = cost_complexity, y = mean)) +
+  geom_line() +
+  geom_point() +
+  facet_wrap(~ .metric, scales = "free_y") +
+  scale_x_log10()
+```
+```{r}
+collect_metrics(tree_tune) %>%
+  filter(
+    .metric == "accuracy",
+    cost_complexity == 0.1
+  )
+```
+```{r}
+best_accuracy <- select_best(
+  tree_tune,
+  metric = "accuracy"
+)
+
+best_accuracy
+```
+```{r}
+final_workflow <- finalize_workflow(
+  tree_workflow,
+  best_accuracy
+)
+
+final_fit <- fit(
+  final_workflow,
+  data = heart_train
+)
+
+final_test_fit <- last_fit(
+  final_workflow,
+  split = heart_split
+)
+```
+```{r}
+final_tree <- extract_fit_parsnip(final_fit)$fit
+
+rpart.plot(final_tree)
+```
+```{r}
+train_predictions <- predict(final_fit, heart_train) %>%
+  bind_cols(heart_train)
+
+accuracy(
+  train_predictions,
+  truth = HeartDisease,
+  estimate = .pred_class
+)
+```
+```{r}
+sens(
+  train_predictions,
+  truth = HeartDisease,
+  estimate = .pred_class
+)
+```
+```{r}
+heart_train %>%
+  count(HeartDisease)
+```
+```{r}
+collect_metrics(final_test_fit)
+```
+```{r}
+test_predictions <- predict(final_fit, new_data = heart_test) %>%
+  bind_cols(heart_test)
+
+conf_mat(
+  test_predictions,
+  truth = HeartDisease,
+  estimate = .pred_class
+)
+
+mean(test_predictions$.pred_class == test_predictions$HeartDisease)
+```
+```{r}
+direct_test_predictions <- predict(
+  final_tree,
+  newdata = heart_test,
+  type = "class"
+)
+
+mean(direct_test_predictions == heart_test$HeartDisease)
+```

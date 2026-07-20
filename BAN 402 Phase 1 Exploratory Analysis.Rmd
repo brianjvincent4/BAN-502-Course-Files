@@ -1,0 +1,247 @@
+---
+title: "BAN 402 Phase 1 Exploratory Analysis"
+author: "Brian Vincent"
+date: "2026-07-14"
+output:
+  html_document:
+    df_print: paged
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE
+)
+```
+
+# Load Packages
+
+```{r}
+library(tidyverse)
+```
+
+# Import Dataset
+
+```{r}
+train <- read.csv("train.csv")
+```
+
+# Initial Inspection
+
+```{r}
+dim(train)
+
+names(train)
+
+str(train)
+
+summary(train)
+```
+
+# Missing Data Analysis
+
+The following analysis identifies variables containing missing values and shows how much data is missing from each variable.
+
+```{r}
+
+missing_summary <- data.frame(
+  variable = names(train),
+  missing_count = colSums(is.na(train))
+) %>%
+  mutate(
+    missing_percent = round((missing_count / nrow(train)) * 100, 2)
+  ) %>%
+  arrange(desc(missing_count))
+
+missing_summary
+
+```
+
+```{r, fig.width=8, fig.height=6}
+
+missing_summary %>%
+  filter(missing_count > 0) %>%
+  ggplot(aes(
+    x = reorder(variable, missing_count),
+    y = missing_percent
+  )) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Percentage of Missing Values by Variable",
+    x = NULL,
+    y = "Missing Values (%)"
+  ) +
+  theme_minimal()
+
+```
+
+
+# Product Failure Overview
+
+The response variable indicates whether each product experienced a failure.
+
+```{r}
+
+failure_summary <- train %>%
+  count(failure) %>%
+  mutate(
+    percent = round((n / sum(n)) * 100, 1)
+  )
+
+failure_summary
+
+```
+
+```{r, fig.width=7, fig.height=5}
+
+ggplot(failure_summary, aes(x = failure, y = percent, fill = failure)) +
+  geom_col(width = 0.65, show.legend = FALSE) +
+  geom_text(
+    aes(label = paste0(percent, "%")),
+    vjust = -0.4,
+    size = 5
+  ) +
+  labs(
+    title = "Most Products Did Not Experience Failure",
+    x = "Failure Status",
+    y = "Percentage of Products"
+  ) +
+  ylim(0, 90) +
+  theme_minimal()
+
+```
+
+
+# Comparing Numerical Variables by Failure
+
+```{r}
+
+numeric_vars <- train %>%
+  select(where(is.numeric)) %>%
+  select(-id)
+
+numeric_summary <- numeric_vars %>%
+  names() %>%
+  lapply(function(x){
+
+    train %>%
+      group_by(failure) %>%
+      summarize(
+        variable = x,
+        mean = mean(.data[[x]], na.rm = TRUE)
+      )
+
+  }) %>%
+  bind_rows()
+
+numeric_summary
+```
+```{r}
+
+numeric_difference <-
+  numeric_summary %>%
+  pivot_wider(
+    names_from = failure,
+    values_from = mean
+  ) %>%
+  mutate(
+    difference = abs(Yes - No)
+  ) %>%
+  arrange(desc(difference))
+
+numeric_difference
+```
+
+
+# Categorical Variable Exploration
+
+The following charts compare each categorical variable to the product failure rate.
+
+```{r, fig.width=7, fig.height=5}
+
+ggplot(train, aes(attribute_0, fill = failure)) +
+  geom_bar(position = "fill") +
+  scale_y_continuous(labels = scales::percent) +
+  labs(
+    title = "Failure Rate by Attribute 0",
+    x = "Attribute 0",
+    y = "Percent"
+  ) +
+  theme_minimal()
+
+```
+
+```{r, fig.width=7, fig.height=5}
+
+ggplot(train, aes(attribute_1, fill = failure)) +
+  geom_bar(position = "fill") +
+  scale_y_continuous(labels = scales::percent) +
+  labs(
+    title = "Failure Rate by Attribute 1",
+    x = "Attribute 1",
+    y = "Percent"
+  ) +
+  theme_minimal()
+
+```
+
+```{r, fig.width=8, fig.height=5}
+
+ggplot(train, aes(product_code, fill = failure)) +
+  geom_bar(position = "fill") +
+  scale_y_continuous(labels = scales::percent) +
+  labs(
+    title = "Failure Rate by Product Code",
+    x = "Product Code",
+    y = "Percent"
+  ) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 90))
+
+```
+
+
+# Numerical Variable Exploration
+
+```{r, fig.width=7, fig.height=5}
+
+plot_box <- function(variable){
+
+  ggplot(train,
+         aes(x = failure,
+             y = .data[[variable]],
+             fill = failure)) +
+    geom_boxplot() +
+    labs(
+      title = paste(variable, "by Failure Status"),
+      x = "Failure",
+      y = variable
+    ) +
+    theme_minimal() +
+    theme(legend.position = "none")
+
+}
+
+plot_box("loading")
+
+plot_box("measurement_0")
+
+plot_box("measurement_1")
+
+plot_box("measurement_2")
+
+plot_box("measurement_17")
+
+```
+
+
+# Key Findings
+
+
+- The dataset contains 26,570 observations and 26 variables.
+- Approximately 21% of products experienced failure.
+- Missing values were concentrated in the later measurement variables, with measurement_17 having the highest percentage of missing data.
+- Product loading and several measurement variables showed noticeable differences between products that failed and those that did not.
+- The categorical variables also exhibited differences in failure rates across categories, suggesting they may contribute useful information for predicting product failures.

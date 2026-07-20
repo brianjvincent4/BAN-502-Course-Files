@@ -1,0 +1,215 @@
+```{r}
+library(tidyverse)
+library(tidymodels)
+install.packages("e1071")
+library(e1071)
+install.packages("ROCR")
+library(ROCR)
+```
+```{r}
+parole <- read_csv("parole.csv")
+```
+*Question 1*
+```{r}
+glimpse(parole)
+```
+```{r}
+parole <- parole %>%
+  mutate(
+    male = factor(male,
+                  levels = c(0, 1),
+                  labels = c("Female", "Male")),
+
+    race = factor(race,
+                  levels = c(1, 2),
+                  labels = c("White", "Other")),
+
+    state = factor(state,
+                   levels = c(1, 2, 3, 4),
+                   labels = c("Other", "KY", "LA", "VA")),
+
+    crime = factor(crime,
+                   levels = c(1, 2, 3, 4),
+                   labels = c("Other", "Larceny", "Drug", "Driving")),
+
+    multiple.offenses = factor(multiple.offenses,
+                               levels = c(0, 1),
+                               labels = c("No", "Yes")),
+
+    violator = factor(violator,
+                      levels = c(0, 1),
+                      labels = c("No", "Yes"))
+  )
+```
+```{r}
+glimpse(parole)
+```
+```{r}
+parole %>%
+  count(violator)
+```
+*Question 2*
+```{r}
+nrow(train)
+```
+*Question 3*
+```{r}
+set.seed(12345)
+
+parole_split <- initial_split(
+  parole,
+  prop = 0.70,
+  strata = violator
+)
+
+train <- training(parole_split)
+test <- testing(parole_split)
+```
+```{r}
+levels(train$violator)
+```
+```{r}
+ggplot(train, aes(x = male, fill = violator)) +
+  geom_bar(position = "fill") +
+  labs(y = "Proportion")
+```
+*Question 4*
+```{r}
+ggplot(train, aes(x = state, fill = violator)) +
+  geom_bar(position = "fill") +
+  labs(y = "Proportion")
+```
+*Question 5*
+```{r}
+ggplot(train, aes(x = max.sentence, fill = violator)) +
+  geom_density(alpha = 0.4)
+```
+*Question 6 & 7*
+```{r}
+state_model <- logistic_reg() %>%
+  set_engine("glm") %>%
+  set_mode("classification") %>%
+  fit(violator ~ state, data = train)
+```
+```{r}
+summary(state_model$fit)
+```
+*Question 8*
+```{r}
+model2 <- logistic_reg() %>%
+  set_engine("glm") %>%
+  set_mode("classification") %>%
+  fit(
+    violator ~ state + multiple.offenses + race,
+    data = train
+  )
+```
+```{r}
+summary(model2$fit)
+```
+*Question 9*
+```{r}
+new_parolee <- tibble(
+  state = factor("LA", levels = levels(train$state)),
+  multiple.offenses = factor("Yes", levels = levels(train$multiple.offenses)),
+  race = factor("White", levels = levels(train$race))
+)
+
+predict(model2, new_data = new_parolee, type = "prob")
+```
+*Question 10*
+```{r}
+train_probs <- predict(model2, new_data = train, type = "prob")
+
+pred <- prediction(train_probs$.pred_Yes, train$violator)
+
+perf <- performance(pred, "sens", "spec")
+
+plot(perf)
+
+abline(a = 1, b = -1, col = "red", lty = 2)
+```
+```{r}
+cutoffs <- perf@alpha.values[[1]]
+sens <- perf@y.values[[1]]
+spec <- perf@x.values[[1]]
+
+balance <- tibble(
+  cutoff = cutoffs,
+  sensitivity = sens,
+  specificity = spec,
+  youden = sensitivity + specificity - 1,
+  distance = sqrt((1 - sensitivity)^2 + (1 - specificity)^2)
+)
+
+balance %>%
+  arrange(desc(youden)) %>%
+  slice(1:10)
+```
+```{r}
+balance %>%
+  arrange(distance) %>%
+  slice(1:10)
+```
+
+*Question 11 & 12*
+```{r}
+cutoff <- 0.20157878
+
+train_results <- predict(model2, new_data = train, type = "prob") %>%
+  bind_cols(train) %>%
+  mutate(
+    pred_class = factor(
+      if_else(.pred_Yes >= cutoff, "Yes", "No"),
+      levels = c("No", "Yes")
+    )
+  )
+
+accuracy(train_results, truth = violator, estimate = pred_class)
+
+sens(train_results, truth = violator, estimate = pred_class)
+```
+```{r}
+sens(train_results, truth = violator, estimate = pred_class, event_level = "second")
+```
+
+*Question 13*
+```{r}
+thresholds <- c(0.2, 0.3, 0.4, 0.5)
+
+threshold_results <- map_df(thresholds, function(t) {
+  temp <- train %>%
+    bind_cols(train_probs) %>%
+    mutate(
+      pred_class = factor(
+        if_else(.pred_Yes >= t, "Yes", "No"),
+        levels = c("No", "Yes")
+      )
+    )
+  
+  acc <- accuracy(temp, truth = violator, estimate = pred_class)
+  
+  tibble(
+    threshold = t,
+    accuracy = acc$.estimate
+  )
+})
+
+threshold_results
+```
+*Question 14*
+```{r}
+test_probs <- predict(model2, new_data = test, type = "prob")
+
+test_results <- test %>%
+  bind_cols(test_probs) %>%
+  mutate(
+    pred_class = factor(
+      if_else(.pred_Yes >= 0.4, "Yes", "No"),
+      levels = c("No", "Yes")
+    )
+  )
+
+accuracy(test_results, truth = violator, estimate = pred_class)
+```
+

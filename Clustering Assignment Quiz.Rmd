@@ -1,0 +1,207 @@
+```{r}
+library(tidyverse)
+library(cluster)
+library(factoextra)
+library(dendextend)
+library(recipes)
+library(broom)
+
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  fig.width = 8,
+  fig.height = 5
+)
+```
+
+```{r}
+trucks <- read_csv("trucks-1.csv")
+
+glimpse(trucks)
+```
+# Question 1: Relationship Between Distance and Speeding
+```{r}
+ggplot(trucks, aes(x = Distance, y = Speeding)) +
+  geom_point(alpha = 0.6) +
+  labs(
+    title = "Distance and Speeding Among Delivery Drivers",
+    x = "Average Daily Distance",
+    y = "Percentage of Time Speeding"
+  ) +
+  theme_minimal()
+```
+# Question 2: Centering and Scaling the Data
+```{r}
+trucks_recipe <- recipe(
+  ~ Distance + Speeding,
+  data = trucks
+) |>
+  step_center(all_predictors()) |>
+  step_scale(all_predictors())
+```
+```{r}
+trucks_recipe_prepped <- prep(trucks_recipe)
+```
+```{r}
+trucks_cleaned <- bake(
+  trucks_recipe_prepped,
+  new_data = NULL
+)
+```
+```{r}
+glimpse(trucks_cleaned)
+
+summary(trucks_cleaned)
+```
+```{r}
+max(trucks_cleaned$Distance)
+```
+```{r}
+round(max(trucks_cleaned$Distance), 4)
+```
+# Question 3: k-Means Clustering With Two Clusters
+```{r}
+set.seed(64)
+```
+```{r}
+trucks_k2 <- kmeans(
+  trucks_cleaned,
+  centers = 2,
+  nstart = 25
+)
+```
+```{r}
+trucks_k2
+```
+```{r}
+trucks_k2_augmented <- augment(
+  trucks_k2,
+  trucks
+)
+```
+```{r}
+glimpse(trucks_k2_augmented)
+```
+```{r}
+trucks_k2_augmented |>
+  count(.cluster)
+```
+```{r}
+ggplot(
+  trucks_k2_augmented,
+  aes(
+    x = Distance,
+    y = Speeding,
+    color = .cluster
+  )
+) +
+  geom_point(alpha = 0.7) +
+  labs(
+    title = "k-Means Clustering With k = 2",
+    x = "Average Daily Distance",
+    y = "Percentage of Time Speeding",
+    color = "Cluster"
+  ) +
+  theme_minimal()
+```
+```{r}
+trucks_k2_augmented |>
+  group_by(.cluster) |>
+  summarise(
+    number_of_drivers = n(),
+    average_distance = mean(Distance),
+    average_speeding = mean(Speeding)
+  )
+```
+# Question 4: Comparing Values of k
+```{r}
+set.seed(412)
+```
+```{r}
+fviz_nbclust(
+  trucks_cleaned,
+  kmeans,
+  method = "silhouette",
+  k.max = 8,
+  nstart = 25
+) +
+  labs(
+    title = "Silhouette Method for Selecting k",
+    x = "Number of Clusters",
+    y = "Average Silhouette Width"
+  ) +
+  theme_minimal()
+```
+# Question 5: Elbow Method
+```{r}
+set.seed(412)
+```
+```{r}
+fviz_nbclust(
+  trucks_cleaned,
+  kmeans,
+  method = "wss",
+  k.max = 8,
+  nstart = 25
+) +
+  labs(
+    title = "Elbow Method for Selecting k",
+    x = "Number of Clusters",
+    y = "Total Within-Cluster Sum of Squares"
+  ) +
+  theme_minimal()
+```
+# Question 6: k-Means Clustering With Four Clusters
+```{r}
+set.seed(64)
+```
+```{r}
+trucks_k4 <- kmeans(
+  trucks_cleaned,
+  centers = 4,
+  nstart = 25
+)
+```
+```{r}
+trucks_k4
+```
+```{r}
+trucks_k4_augmented <- augment(
+  trucks_k4,
+  trucks
+)
+```
+```{r}
+trucks_k4_augmented |>
+  count(.cluster)
+```
+```{r}
+ggplot(
+  trucks_k4_augmented,
+  aes(
+    x = Distance,
+    y = Speeding,
+    color = .cluster
+  )
+) +
+  geom_point(alpha = 0.7) +
+  labs(
+    title = "k-Means Clustering With k = 4",
+    x = "Average Daily Distance",
+    y = "Percentage of Time Speeding",
+    color = "Cluster"
+  ) +
+  theme_minimal()
+```
+```{r}
+trucks_k4_augmented |>
+  group_by(.cluster) |>
+  summarise(
+    number_of_drivers = n(),
+    average_distance = mean(Distance),
+    average_speeding = mean(Speeding)
+  ) |>
+  arrange(average_distance, average_speeding)
+```
+

@@ -1,0 +1,57 @@
+```{r}
+install.packages("VIM")
+install.packages("mice")
+```
+
+```{r setup, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(VIM)
+library(mice)
+```
+```{r}
+grades <- read_csv("class-grades.csv")
+```
+```{r task1}
+colSums(is.na(grades))
+```
+```{r task2}
+aggr(
+  grades,
+  numbers = TRUE,
+  prop = FALSE,
+  sortVars = TRUE,
+  combined = TRUE
+)
+```
+```{r}
+grades %>%
+  mutate(missing = rowSums(is.na(.))) %>%
+  filter(missing > 1)
+```
+```{r task3}
+grades_row <- grades %>%
+  drop_na()
+
+nrow(grades_row)
+```
+```{r task4}
+grades_col <- grades %>%
+  select(where(~ !any(is.na(.))))
+
+ncol(grades_col)
+names(grades_col)
+```
+```{r task6}
+set.seed(123)
+
+imp <- mice(
+  grades,
+  m = 5,
+  method = "pmm",
+  printFlag = FALSE
+)
+
+grades_complete <- complete(imp)
+
+mean(grades_complete$Final)
+```

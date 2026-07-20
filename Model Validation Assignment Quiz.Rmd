@@ -1,0 +1,65 @@
+```{r}
+library(tidyverse)
+library(lubridate)
+library(tidymodels)
+
+bike <- read_csv("bike_cleaned-4.csv")
+```
+*Question 1 & 2*
+```{r}
+head(bike$dteday)
+```
+```{r}
+bike <- bike %>%
+  mutate(
+    dteday = mdy(dteday),
+    across(where(is.character), as.factor),
+    hr = as.factor(hr)
+  )
+```
+```{r}
+head(bike$dteday)
+```
+```{r}
+set.seed(1234)
+
+bike_split <- initial_split(
+  bike,
+  prop = 0.70,
+  strata = count
+)
+
+bike_train <- training(bike_split)
+bike_test <- testing(bike_split)
+```
+```{r}
+nrow(bike_train)
+```
+*Question 3*
+```{r}
+model <- linear_reg() %>%
+  set_engine("lm") %>%
+  fit(
+    count ~ season + mnth + hr + holiday + weekday + temp + weathersit,
+    data = bike_train
+  )
+```
+```{r}
+summary(model$fit)
+```
+*Question 4*
+```{r}
+predict_train <- predict(model, new_data = bike_train)
+```
+```{r}
+ggplot(predict_train, aes(x = .pred)) +
+  geom_histogram(bins = 30)
+```
+*Question 5*
+```{r}
+predict_test <- predict(model, new_data = bike_test) %>%
+  bind_cols(bike_test)
+
+rsq(predict_test, truth = count, estimate = .pred)
+```
+
